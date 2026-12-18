@@ -13,7 +13,7 @@ const video=document.querySelector('video');
 let current=null,serial=0,controller,playing=false,inGame=false,links=false;
 let initial=scanned(location.href),noticeTimer;
 let device=null,deviceRequest,remoteStarted=false,pendingCard=null,returnCount=0;
-let timer,elapsed=0,since=0,action='',busy=false,currentTrack;
+let timer,elapsed=0,since=0,action='',busy=false;
 const short=()=>$('shortClip').checked;
 $('shortClip').checked=localStorage.getItem('shortClip')!=='no';
 $('shortClip').onchange=()=>localStorage.setItem('shortClip',short()?'yes':'no');
@@ -110,7 +110,7 @@ $('applyDevice').onclick=()=>{
 };
 function cancel(){
   if(pendingCard)deviceRequest?.abort();
-  pendingCard=null;$('checkPlayback').hidden=true;
+  pendingCard=null;
   serial++;clearInterval(timer);controller?.abort();controller=new AbortController();
   playing=busy=false;$('toggle').disabled=false;
 }
@@ -170,38 +170,27 @@ async function retryOnReturn(){
   }finally{pending.checking=false}
 }
 function remoteError(err){
-  $('checkPlayback').hidden=true;clearInterval(timer);action='retry';state(false);say('now','Nie udało się zagrać');
+  clearInterval(timer);action='retry';state(false);say('now','Nie udało się zagrać');
   say('message',navigator.onLine===false?'Spotify wymaga internetu.':err.message||'Sprawdź połączenie.');
   $('transport').hidden=false;$('recover').hidden=false;$('fix').hidden=false;
 }
-async function startPlaying(track,stamp,signal,mode='start'){
+async function startPlaying(track,stamp,signal){
   const target=device.id;
-  $('checkPlayback').hidden=true;say('message','');
-  if(mode!=='check'){
-    say('now',mode==='resume'?'Wznawiam…':'Włączam utwór…');
-    await spotify.play(mode==='resume'?null:track,target,signal);
-    if(stamp!==serial)return;
-  }
-  say('now','Sprawdzam odtwarzanie…');
-  const status=await spotify.confirmPlayback(track,target,signal,mode==='start',()=>{
-    if(stamp===serial)say('now','Spotify zatrzymało utwór. Wznawiam…');
-  },mode==='check');
+  say('message','');say('now',track?'Włączam utwór…':'Wznawiam…');
+  await spotify.play(track,target,signal);
   if(stamp!==serial)return;
   busy=false;$('toggle').disabled=false;
-  if(status.unconfirmed||status.paused){
-    remoteStarted=false;action=status.paused?'resume':'retry';state(false);
-    say('now',status.paused?'Spotify jest na pauzie':'Sprawdź odtwarzacz');
-    const help=webPlayer(device.name)?browserHint:'Włącz muzykę na urządzeniu „'+device.name+'”.';
-    const reason=status.unconfirmed?status.unconfirmed+' ':'';
-    say('message',reason+help+' Gdy usłyszysz muzykę, stuknij „Sprawdź odtwarzanie”.');
-    $('transport').hidden=$('recover').hidden=$('checkPlayback').hidden=false;
-    return;
-  }
-  remoteStarted=true;
-  if(status.position!=null)elapsed=status.position;
-  $('recover').hidden=true;
+  remoteStarted=true;$('recover').hidden=true;
   running();
-  if(status.muted)notice('Urządzenie ma głośność ustawioną na zero.');
+  if(track){
+    // No status read is on the critical path. A user pause or new scan
+    // invalidates both the observation and any queued resume.
+    spotify.recoverPausedStart(track,target,signal).then(resumed=>{
+      if(!resumed||signal.aborted||stamp!==serial||!playing)return;
+      since=performance.now();
+      if(short())progress(0);
+    }).catch(()=>{ /* Best effort only. Keep the timer and controls live. */ });
+  }
 }
 async function choose(id){
   if(!inGame||!Object.hasOwn(deck,id))return;
@@ -224,7 +213,6 @@ async function choose(id){
     const track=await spotify.resolve(id,deck[id],signal);
     if(stamp!==serial)return;
     sending=true;remoteStarted=true;
-    currentTrack=track;
     await startPlaying(track,stamp,signal);
   }catch(err){
     if(stamp!==serial)return;
@@ -235,6 +223,7 @@ async function choose(id){
 }
 async function pause(end=false){
   if(busy||!playing)return;
+  controller.abort();controller=new AbortController();
   clearInterval(timer);busy=true;$('toggle').disabled=true;
   elapsed+=(performance.now()-since)/1000;
   const stamp=serial;
@@ -258,19 +247,14 @@ $('toggle').onclick=async()=>{
   if(busy)return;
   if(playing)return pause();
   if(action!=='resume')return choose(current);
-  return continuePlayback('resume');
-};
-$('checkPlayback').onclick=()=>continuePlayback('check');
-async function continuePlayback(mode){
-  if(busy||!inGame||!currentTrack)return;
   const stamp=serial,scanReturn=returnCount;
-  busy=true;$('toggle').disabled=true;remoteStarted=mode==='resume';
+  busy=true;$('toggle').disabled=true;remoteStarted=true;
   try{
-    await startPlaying(currentTrack,stamp,controller.signal,mode);
+    await startPlaying(null,stamp,controller.signal);
   }catch(err){
     if(serial===stamp){busy=false;$('toggle').disabled=false;remoteStarted=false;remoteError(err);waitForDevice(err,scanReturn)}
   }
-}
+};
 $('fix').onclick=()=>{
   $('trackUrl').value=spotify.override(current)?spotify.link(current,deck[current]):'';
   say('badLink','');$('edit').showModal();
