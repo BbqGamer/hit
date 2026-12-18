@@ -65,11 +65,16 @@ async function api(path,method='GET',body,signal,retry=false){
   const res=await fetch(API+path,{method,headers,cache:'no-store',signal,body:body?JSON.stringify(body):undefined});
   if(res.status===401&&!retry)return api(path,method,body,signal,true);
   if(res.status===401){logout();error('Sesja wygasła. Połącz Spotify ponownie.')}
-  if(res.status===403)error('Odmowa dostępu. Sprawdź Premium i uprawnienia konta w panelu Spotify.');
+  if(res.status===403){
+    const reason=await res.text();
+    if(/insufficient.*scope/i.test(reason))error('Spotify (403). Rozłącz i połącz konto ponownie, aby zezwolić na dostęp do urządzeń.');
+    if(/registered|allowlist|not approved/i.test(reason))error('Spotify (403). Sprawdź, czy to konto jest dodane w User Management aplikacji Spotify.');
+    error('Spotify odmawia dostępu (403). Sprawdź konto Premium oraz dostęp w User Management.');
+  }
   if(res.status===404)error('Otwórz Spotify na urządzeniu i odśwież listę urządzeń.');
   if(res.status===429)error('Limit Spotify. Spróbuj za '+(res.headers.get('Retry-After')||30)+' s.');
   if(!res.ok)error('Spotify nie wykonało polecenia. Spróbuj ponownie.');
-  if(method==='GET')return res.json();
+  if(method==='GET'&&res.status!==204)return res.json();
 }
 export const clean=text=>text.toLowerCase().replaceAll('ł','l').normalize('NFD').replace(/[^a-z0-9]/g,'');
 const mainArtist=s=>s.artist.split(/ feat\. | i Anawa|, Bad Bunny/)[0];
@@ -104,9 +109,23 @@ export async function resolve(id,s,signal){
   }
   return track;
 }
+// Spotify may report a currently playing device without a stable ID.
+// In that case the documented play/pause target is the active player.
+export const ACTIVE='@active';
 export async function devices(signal){
   const data=await api('/me/player/devices','GET',null,signal);
-  return data.devices.filter(d=>d.id&&!d.is_restricted);
+  const reported=data?.devices??[];
+  const list=reported.filter(d=>d?.id&&!d.is_restricted);
+  let active=reported.find(d=>d?.is_active);
+  if(!active&&!list.length){
+    const state=await api('/me/player','GET',null,signal);
+    if(state?.device?.is_active||state?.is_playing)active=state.device;
+  }
+  if(active&&!active.is_restricted&&!list.some(d=>d.id===active.id)){
+    list.unshift({...active,id:active.id||ACTIVE,is_active:true});
+  }
+  const restricted=!!active?.is_restricted||reported.some(d=>d?.is_restricted);
+  return {list,restricted};
 }
 // Serialize commands. If another card arrives, skip stale queued commands but
 // let an already submitted request finish before sending the replacement.
@@ -118,7 +137,8 @@ function command(action,device,body,signal){
     const timeout=new AbortController();
     const timer=setTimeout(()=>timeout.abort(),10000);
     try{
-      await api('/me/player/'+action+'?'+new URLSearchParams({device_id:device}),'PUT',body,timeout.signal);
+      const target=device===ACTIVE?'':'?'+new URLSearchParams({device_id:device});
+      await api('/me/player/'+action+target,'PUT',body,timeout.signal);
     }finally{clearTimeout(timer)}
   };
   const result=tail.then(send);
@@ -127,3 +147,34 @@ function command(action,device,body,signal){
 }
 export const play=(track,device,signal)=>command('play',device,track?{uris:['spotify:track:'+track],position_ms:0}:null,signal);
 export const pause=(device,signal)=>command('pause',device,null,signal);
+
+// A successful PUT only tells us that the command was received. Wait for
+// Connect to switch tracks before considering a single, targeted resume.
+export async function confirmPlayback(track,device,signal,autoResume,onResume){
+  let resumed=false;
+  const waits=[650,850,1250];
+  for(let i=0;i<waits.length;i++){
+    const wait=waits[i];
+    await new Promise(resolve=>setTimeout(resolve,wait));
+    signal.throwIfAborted();
+    const state=await api('/me/player','GET',null,signal);
+    signal.throwIfAborted();
+    const item=state?.item;
+    if(!item||!(item.id===track||item.linked_from?.id===track||item.uri==='spotify:track:'+track))continue;
+    const actual=state.device;
+    if(!actual||actual.is_restricted||actual.is_active===false)continue;
+    if(device!==ACTIVE&&actual.id!==device)continue;
+    const position=Number.isFinite(state.progress_ms)?state.progress_ms/1000:null;
+    if(state.is_playing===true)return {position,muted:actual.volume_percent===0};
+    if(state.is_playing!==false)continue;
+    if(i===0)continue; // Ignore the transient pause while loading the URI.
+    if(autoResume&&!resumed&&actual.id&&(position==null||position<1)){
+      onResume();resumed=true;
+      await play(null,actual.id,signal);
+      if(i===waits.length-1)waits.push(1250);
+      continue;
+    }
+    return {paused:true};
+  }
+  error('Spotify nie potwierdziło odtwarzania na wybranym urządzeniu. Włącz tam muzykę i sprawdź połączenie.');
+}

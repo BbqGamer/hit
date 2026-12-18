@@ -1,5 +1,5 @@
 const prefix='czyj-hit:'+self.registration.scope+':';
-const CACHE=prefix+'v8';
+const CACHE=prefix+'v9';
 const assets=['./','./index.html','./style.css','./app.js','./deck.js','./library.js','./spotify.js','./install.js','./play.svg','./icon.png','./small.png','./apple-touch-icon.png','./maskable.png','./manifest.webmanifest','./vendor/qr-scanner.min.js','./vendor/qr-scanner-worker.min.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);

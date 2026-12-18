@@ -12,7 +12,7 @@ const video=document.querySelector('video');
 let current=null,serial=0,controller,playing=false,inGame=false,links=false;
 let initial=scanned(location.href),cameraGeneration=0,noticeTimer,scanner;
 let device=null,deviceRequest,remoteStarted=false;
-let timer,elapsed=0,since=0,action='',busy=false;
+let timer,elapsed=0,since=0,action='',busy=false,currentTrack;
 const short=()=>$('shortClip').checked;
 $('shortClip').checked=localStorage.getItem('shortClip')!=='no';
 $('shortClip').onchange=()=>localStorage.setItem('shortClip',short()?'yes':'no');
@@ -56,25 +56,34 @@ $('logout').onclick=()=>{
 };
 const select=$('devices');
 select.onchange=()=>{$('applyDevice').disabled=!select.value};
+function addDevice(name,value=''){
+  const option=document.createElement('option');
+  option.textContent=name;option.value=value;select.append(option);
+}
 async function refreshDevices(){
+  const wanted=select.value||device?.id;
   deviceRequest?.abort();deviceRequest=new AbortController();
   const {signal}=deviceRequest;
   select.replaceChildren();select.disabled=true;$('applyDevice').disabled=true;
-  say('authError','');say('deviceHint','Szukam urządzeń Spotify…');
+  addDevice('Szukam urządzeń…');
+  say('authError','');say('deviceHint','');
   try{
-    const list=await spotify.devices(signal);
+    const {list,restricted}=await spotify.devices(signal);
     if(signal.aborted)return;
-    const target=list.find(d=>d.id===device?.id)||list.find(d=>d.is_active);
-    const add=(name,value)=>{
-      const el=document.createElement('option');el.value=value;el.textContent=name;select.append(el);
-    };
-    if(!target)add(list.length?'Wybierz urządzenie':'Brak urządzeń','');
-    for(const d of list)add(d.name,d.id);
+    const target=list.find(d=>d.id===wanted)||list.find(d=>d.is_active);
+    select.replaceChildren();
+    if(!target)addDevice(list.length?'Wybierz urządzenie':'Brak urządzeń');
+    for(const d of list)addDevice(d.name||'Aktywny odtwarzacz Spotify',d.id);
     select.value=target?.id||'';select.disabled=!list.length;select.onchange();
-    say('deviceHint',list.length?'Aby dodać urządzenie, otwórz na nim Spotify i odśwież listę.':'Uruchom utwór w Spotify, zatrzymaj go i odśwież listę.');
+    say('deviceHint',list.length?'Brakuje urządzenia? Włącz na nim muzykę w Spotify i wróć tutaj.':
+      restricted?'Spotify nie pozwala sterować tym urządzeniem. Wybierz inny odtwarzacz w Spotify.':
+      'Włącz dowolny utwór w Spotify na tym samym koncie. Zostaw go włączonego i wróć tutaj.');
   }catch(err){
     if(signal.aborted)return;
-    say('deviceHint','');say('authError',spotify.connected()?err.message+' Jeśli to starsza sesja, połącz konto ponownie.':'Połącz Spotify ponownie.');home();
+    select.replaceChildren();addDevice('Nie pobrano listy');
+    const message=err instanceof TypeError?'Nie udało się połączyć ze Spotify. Sprawdź internet i odśwież listę.':err.message;
+    say('deviceHint',spotify.connected()?message:'');home();
+    if(!spotify.connected())say('authError','Połącz Spotify ponownie.');
   }
 }
 function settings(){
@@ -105,23 +114,46 @@ function running(){
   action='play';state(true);since=performance.now();
   say('now','Gra w Spotify');$('transport').hidden=false;
   if(!short())return;
-  if(document.hidden){busy=false;pause();return}
   $('clip').hidden=false;progress(elapsed);
   clearInterval(timer);
-  timer=setInterval(()=>{
-    const seconds=elapsed+(performance.now()-since)/1000;
-    progress(seconds);
-    if(seconds>=30)pause(true);
-  },200);
+  timer=setInterval(updateClock,200);
+  updateClock();
+}
+function updateClock(){
+  const seconds=elapsed+(performance.now()-since)/1000;
+  progress(seconds);
+  if(seconds>=30)pause(true);
 }
 function remoteError(err){
   clearInterval(timer);action='retry';state(false);say('now','Nie udało się zagrać');
   say('message',navigator.onLine===false?'Spotify wymaga internetu.':err.message||'Sprawdź połączenie.');
   $('transport').hidden=false;$('recover').hidden=false;$('fix').hidden=false;
 }
+async function startPlaying(track,stamp,signal,resume=false){
+  const target=device.id;
+  say('message','');say('now',resume?'Wznawiam…':'Włączam utwór…');
+  await spotify.play(resume?null:track,target,signal);
+  if(stamp!==serial)return;
+  say('now','Sprawdzam odtwarzanie…');
+  const status=await spotify.confirmPlayback(track,target,signal,!resume,()=>{
+    if(stamp===serial)say('now','Spotify zatrzymało utwór. Wznawiam…');
+  });
+  if(stamp!==serial)return;
+  busy=false;$('toggle').disabled=false;
+  if(status.paused){
+    remoteStarted=false;action='resume';state(false);
+    say('now','Spotify jest na pauzie');
+    say('message','Stuknij „Wznów”. Jeśli utwór nadal stoi, naciśnij Play na wybranym urządzeniu i spróbuj ponownie.');
+    $('transport').hidden=false;$('recover').hidden=false;return;
+  }
+  if(status.position!=null)elapsed=status.position;
+  $('recover').hidden=true;
+  running();
+  if(status.muted)notice('Urządzenie ma głośność ustawioną na zero.');
+}
 async function choose(id){
   if(!inGame||!Object.hasOwn(deck,id))return;
-  const previous=remoteStarted;
+  let sending=false;
   cancel();current=id;seen.add(id);code.value='';cardFeedback();
   const stamp=serial,signal=controller.signal;
   elapsed=0;action='';
@@ -138,12 +170,12 @@ async function choose(id){
     if(!spotify.connected())throw Error('Połącz Spotify ponownie.');
     const track=await spotify.resolve(id,deck[id],signal);
     if(stamp!==serial)return;
-    remoteStarted=true;
-    await spotify.play(track,device.id,signal);
-    if(stamp===serial)running();
+    sending=true;remoteStarted=true;
+    currentTrack=track;
+    await startPlaying(track,stamp,signal);
   }catch(err){
     if(stamp!==serial)return;
-    if(previous&&spotify.connected())spotify.pause(device.id,signal).catch(()=>notice('Sprawdź, czy muzyka się zatrzymała.'));
+    if(remoteStarted&&!sending&&spotify.connected())spotify.pause(device.id,signal).catch(()=>notice('Sprawdź, czy muzyka się zatrzymała.'));
     remoteStarted=false;remoteError(err);
   }
 }
@@ -175,8 +207,7 @@ $('toggle').onclick=async()=>{
   const stamp=serial;
   busy=true;$('toggle').disabled=true;remoteStarted=true;
   try{
-    await spotify.play(null,device.id,controller.signal);
-    if(serial===stamp){busy=false;$('toggle').disabled=false;running()}
+    await startPlaying(currentTrack,stamp,controller.signal,true);
   }catch(err){
     if(serial===stamp){busy=false;$('toggle').disabled=false;remoteStarted=false;remoteError(err)}
   }
@@ -298,8 +329,10 @@ function exitGame(){
 }
 $('exit').onclick=exitGame;
 document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&$('spotify').open&&spotify.connected())refreshDevices();
   if(!inGame)return;
-  if(document.hidden){closeCamera();if(playing&&short())pause();return}
+  if(document.hidden){closeCamera();return}
+  if(playing&&short()&&!busy)updateClock();
   if($('noCam').hidden)camera();
 });
 addEventListener('pagehide',closeCamera);
