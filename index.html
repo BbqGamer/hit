@@ -42,13 +42,13 @@
   <div class="sight"><i></i><i></i><i></i><i></i></div>
   <div id="noCam" hidden>
     <p id="camMessage"></p>
+    <button class="light" id="reopen">Wznów aparat</button>
     <label for="quickCode">Numer spod kodu QR</label>
     <input id="quickCode" type="text" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" autocomplete="off" placeholder="000" enterkeyhint="done">
     <p id="codeError" role="status" hidden></p>
     <label class="light photoPicker"><svg aria-hidden="true"><use href="#scan"/></svg><span id="photoCaption">Wybierz zdjęcie kodu</span>
       <input id="photo" type="file" accept="image/*" aria-label="Wybierz zdjęcie kodu">
     </label>
-    <button class="light" id="reopen">Włącz aparat</button>
   </div>
 </div>
 <div class="actions"><button id="manual"><svg><use href="#keyboard"/></svg>Wpisz kod</button><button id="draw">Losuj kartę</button></div>

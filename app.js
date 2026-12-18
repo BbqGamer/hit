@@ -1,3 +1,4 @@
+import {createCamera} from './camera.js';
 import {setupInstall} from './install.js';
 import QrScanner from './vendor/qr-scanner.min.js';
 import deck from './deck.js';
@@ -10,8 +11,8 @@ const say=(id,text)=>{$(id).textContent=text};
 const ids=Object.keys(deck).sort(),seen=new Set();
 const video=document.querySelector('video');
 let current=null,serial=0,controller,playing=false,inGame=false,links=false;
-let initial=scanned(location.href),cameraGeneration=0,noticeTimer,scanner;
-let device=null,deviceRequest,remoteStarted=false;
+let initial=scanned(location.href),noticeTimer;
+let device=null,deviceRequest,remoteStarted=false,pendingCard=null,returnCount=0;
 let timer,elapsed=0,since=0,action='',busy=false,currentTrack;
 const short=()=>$('shortClip').checked;
 $('shortClip').checked=localStorage.getItem('shortClip')!=='no';
@@ -51,7 +52,7 @@ async function login(){
 $('retryLogin').onclick=login;
 $('logout').onclick=()=>{
   if(inGame)exitGame();
-  deviceRequest?.abort();spotify.logout();device=null;
+  deviceRequest?.abort();spotify.logout();device=null;select.replaceChildren();
   say('authError','');$('spotify').close();home();
 };
 const select=$('devices');
@@ -70,7 +71,7 @@ async function refreshDevices(){
   try{
     const {list,restricted}=await spotify.devices(signal);
     if(signal.aborted)return;
-    const target=list.find(d=>d.id===wanted)||list.find(d=>d.is_active);
+    const target=wanted?list.find(d=>d.id===wanted):list.find(d=>d.is_active);
     select.replaceChildren();
     if(!target)addDevice(list.length?'Wybierz urządzenie':'Brak urządzeń');
     for(const d of list)addDevice(d.name||'Aktywny odtwarzacz Spotify',d.id);
@@ -78,6 +79,7 @@ async function refreshDevices(){
     say('deviceHint',list.length?'Brakuje urządzenia? Włącz na nim muzykę w Spotify i wróć tutaj.':
       restricted?'Spotify nie pozwala sterować tym urządzeniem. Wybierz inny odtwarzacz w Spotify.':
       'Włącz dowolny utwór w Spotify na tym samym koncie. Zostaw go włączonego i wróć tutaj.');
+    return list;
   }catch(err){
     if(signal.aborted)return;
     select.replaceChildren();addDevice('Nie pobrano listy');
@@ -99,6 +101,8 @@ $('applyDevice').onclick=()=>{
   if(inGame&&current)choose(current);
 };
 function cancel(){
+  if(pendingCard)deviceRequest?.abort();
+  pendingCard=null;
   serial++;clearInterval(timer);controller?.abort();controller=new AbortController();
   playing=busy=false;$('toggle').disabled=false;
 }
@@ -123,6 +127,39 @@ function updateClock(){
   const seconds=elapsed+(performance.now()-since)/1000;
   progress(seconds);
   if(seconds>=30)pause(true);
+}
+// Replaying is opt-in through the original scan, and only for the exact
+// device previously selected. Names and the "active" alias can change.
+function waitForDevice(err,scanReturn){
+  if(!(err instanceof spotify.DeviceUnavailable)||!device||device.id===spotify.ACTIVE)return;
+  pendingCard={id:current,deviceId:device.id,checking:false};
+  say('now','Czekam na Spotify');
+  say('message',err.message+' Otwórz Spotify na urządzeniu „'+device.name+'” i wróć do gry. Karta '+current+' czeka.');
+  if(scanReturn!==returnCount&&!document.hidden)retryOnReturn();
+}
+async function retryOnReturn(){
+  const pending=pendingCard;
+  if(!pending||pending.checking||!spotify.connected())return;
+  pending.checking=true;
+  const valid=()=>pending===pendingCard&&inGame&&!document.hidden&&
+    pending.id===current&&pending.deviceId===device?.id&&spotify.connected();
+  try{
+    for(const delay of [0,1200,2400]){
+      if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+      if(!valid())return;
+      const dialog=$('spotify').open;
+      if(document.querySelector('dialog[open]')&&!dialog)return;
+      if(dialog&&select.value&&select.value!==pending.deviceId)return;
+      const list=await refreshDevices();
+      if(!valid()||!list||dialog!==$('spotify').open)return;
+      if(!list.some(d=>d.id===pending.deviceId))continue;
+      if(dialog)$('spotify').close();
+      else if(document.querySelector('dialog[open]'))return;
+      choose(pending.id);
+      return;
+    }
+    if(valid())say('message','Wciąż nie widzę urządzenia „'+device.name+'”. Włącz na nim muzykę lub wybierz urządzenie ponownie. Karta '+current+' czeka.');
+  }finally{pending.checking=false}
 }
 function remoteError(err){
   clearInterval(timer);action='retry';state(false);say('now','Nie udało się zagrać');
@@ -154,6 +191,7 @@ async function startPlaying(track,stamp,signal,resume=false){
 async function choose(id){
   if(!inGame||!Object.hasOwn(deck,id))return;
   let sending=false;
+  const scanReturn=returnCount;
   cancel();current=id;seen.add(id);code.value='';cardFeedback();
   const stamp=serial,signal=controller.signal;
   elapsed=0;action='';
@@ -177,6 +215,7 @@ async function choose(id){
     if(stamp!==serial)return;
     if(remoteStarted&&!sending&&spotify.connected())spotify.pause(device.id,signal).catch(()=>notice('Sprawdź, czy muzyka się zatrzymała.'));
     remoteStarted=false;remoteError(err);
+    if(sending)waitForDevice(err,scanReturn);
   }
 }
 async function pause(end=false){
@@ -204,12 +243,12 @@ $('toggle').onclick=async()=>{
   if(busy)return;
   if(playing)return pause();
   if(action!=='resume')return choose(current);
-  const stamp=serial;
+  const stamp=serial,scanReturn=returnCount;
   busy=true;$('toggle').disabled=true;remoteStarted=true;
   try{
     await startPlaying(currentTrack,stamp,controller.signal,true);
   }catch(err){
-    if(serial===stamp){busy=false;$('toggle').disabled=false;remoteStarted=false;remoteError(err)}
+    if(serial===stamp){busy=false;$('toggle').disabled=false;remoteStarted=false;remoteError(err);waitForDevice(err,scanReturn)}
   }
 };
 $('fix').onclick=()=>{
@@ -223,37 +262,21 @@ $('mapping').onsubmit=e=>{
   sessionStorage.removeItem('hit:resolved:'+current);
   $('edit').close();choose(current);
 };
-function closeCamera(){
-  cameraGeneration++;scanner?.destroy();scanner=null;
-  video.srcObject?.getTracks().forEach(track=>track.stop());video.srcObject=null;
-}
-async function camera(){
-  closeCamera();const n=cameraGeneration;
+const camera=createCamera(video,text=>{
+  if(!inGame)return;
+  const id=scanned(text);
+  if(!id){notice('To nie jest karta z tej talii.');return}
+  if(id!==current)choose(id);
+},cameraOff);
+function openCamera(){
+  if(!inGame)return;
   $('noCam').hidden=true;$('manual').hidden=false;
   $('camera').classList.remove('noPreview');
   say('prompt','Zeskanuj kartę');
-  if(!inGame)return;
-  if(window.isSecureContext===false){
-    cameraOff('Wpisz trzy cyfry lub wybierz zdjęcie jednej karty. Skanowanie na żywo wymaga HTTPS.');
-    return;
-  }
-  try{
-    scanner=new QrScanner(video,result=>{
-      if(!inGame||n!==cameraGeneration||document.querySelector('dialog[open]'))return;
-      const id=scanned(result.data);
-      if(!id){notice('To nie jest karta z tej talii.');return}
-      if(id!==current)choose(id);
-    },{preferredCamera:'environment',maxScansPerSecond:10,returnDetailedScanResult:true});
-    await scanner.start();
-    if(n===cameraGeneration&&video.srcObject){
-      video.srcObject.getVideoTracks()[0].onended=()=>{if(n===cameraGeneration)cameraOff('Aparat został zatrzymany.')};
-    }
-  }catch{
-    if(n===cameraGeneration)cameraOff('Brak dostępu do aparatu. Wpisz kod lub zezwól na dostęp w przeglądarce.');
-  }
+  camera.open();
 }
 function cameraOff(msg){
-  closeCamera();say('camMessage',msg);say('prompt','Wybierz kartę');
+  say('camMessage',msg);say('prompt','Wybierz kartę');
   $('reopen').hidden=window.isSecureContext===false;
   $('camera').classList.add('noPreview');
   $('manual').hidden=true;$('noCam').hidden=false;
@@ -272,7 +295,7 @@ code.oninput=()=>{
   }
   code.blur();code.value='';choose(id);
 };
-$('reopen').onclick=()=>{camera()};
+$('reopen').onclick=openCamera;
 $('photo').onclick=()=>{cardFeedback()};
 $('photo').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
@@ -308,7 +331,7 @@ function showGame(flag){
   $('game').hidden=$('exit').hidden=!flag;window.scrollTo(0,0);
 }
 function begin(manual=false){
-  links=manual;code.value='';cardFeedback();showGame(true);camera();
+  links=manual;code.value='';cardFeedback();showGame(true);openCamera();
   if(initial){choose(initial);initial=null;history.replaceState(null,'',spotify.redirect)}
 }
 $('start').onclick=()=>{
@@ -321,22 +344,28 @@ $('manualMode').onclick=()=>{
   if(inGame){links=true;choose(current)}else begin(true);
 };
 function exitGame(){
-  cancel();clearTimeout(noticeTimer);closeCamera();
+  cancel();clearTimeout(noticeTimer);camera.close();
   if(remoteStarted&&device&&spotify.connected())spotify.pause(device.id).catch(()=>say('subtitle','W razie potrzeby zatrzymaj utwór w Spotify.'));
   remoteStarted=false;current=null;seen.clear();
   for(const el of ['card','openTrack','fix','transport','recover','clip'])$(el).hidden=true;
   say('now','Czekam na kartę');say('message','');say('notice','');showGame(false);home();
 }
 $('exit').onclick=exitGame;
-document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden&&$('spotify').open&&spotify.connected())refreshDevices();
+function foreground(){
+  if(document.hidden)return;
+  returnCount++;
+  if(inGame&&pendingCard)retryOnReturn();
+  else if($('spotify').open&&spotify.connected())refreshDevices();
   if(!inGame)return;
-  if(document.hidden){closeCamera();return}
   if(playing&&short()&&!busy)updateClock();
-  if($('noCam').hidden)camera();
+  camera.resume();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)camera.suspend();
+  else foreground();
 });
-addEventListener('pagehide',closeCamera);
-addEventListener('pageshow',e=>{if(e.persisted&&inGame)camera()});
+addEventListener('pagehide',e=>e.persisted?camera.suspend():camera.close());
+addEventListener('pageshow',e=>{if(e.persisted)foreground()});
 addEventListener('hashchange',()=>{
   const id=scanned(location.href);
   if(!id)return;

@@ -59,6 +59,7 @@ async function auth(force){
   refreshing??=requestToken({client_id:token.client,grant_type:'refresh_token',refresh_token:token.refresh_token},token.refresh_token).finally(()=>{refreshing=null});
   return (await refreshing).access_token;
 }
+export class DeviceUnavailable extends Error {}
 async function api(path,method='GET',body,signal,retry=false){
   const headers={Authorization:'Bearer '+await auth(retry)};
   if(body)headers['Content-Type']='application/json';
@@ -71,7 +72,9 @@ async function api(path,method='GET',body,signal,retry=false){
     if(/registered|allowlist|not approved/i.test(reason))error('Spotify (403). Sprawdź, czy to konto jest dodane w User Management aplikacji Spotify.');
     error('Spotify odmawia dostępu (403). Sprawdź konto Premium oraz dostęp w User Management.');
   }
-  if(res.status===404)error('Otwórz Spotify na urządzeniu i odśwież listę urządzeń.');
+  if(res.status===404&&path.startsWith('/me/player')){
+    throw new DeviceUnavailable('Urządzenie jest niedostępne.');
+  }
   if(res.status===429)error('Limit Spotify. Spróbuj za '+(res.headers.get('Retry-After')||30)+' s.');
   if(!res.ok)error('Spotify nie wykonało polecenia. Spróbuj ponownie.');
   if(method==='GET'&&res.status!==204)return res.json();
@@ -176,5 +179,5 @@ export async function confirmPlayback(track,device,signal,autoResume,onResume){
     }
     return {paused:true};
   }
-  error('Spotify nie potwierdziło odtwarzania na wybranym urządzeniu. Włącz tam muzykę i sprawdź połączenie.');
+  throw new DeviceUnavailable('Spotify nie potwierdziło odtwarzania na wybranym urządzeniu.');
 }

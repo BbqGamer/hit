@@ -1,6 +1,6 @@
 const prefix='czyj-hit:'+self.registration.scope+':';
-const CACHE=prefix+'v9';
-const assets=['./','./index.html','./style.css','./app.js','./deck.js','./library.js','./spotify.js','./install.js','./play.svg','./icon.png','./small.png','./apple-touch-icon.png','./maskable.png','./manifest.webmanifest','./vendor/qr-scanner.min.js','./vendor/qr-scanner-worker.min.js'];
+const CACHE=prefix+'v10';
+const assets=['./','./index.html','./style.css','./app.js','./camera.js','./deck.js','./library.js','./spotify.js','./install.js','./play.svg','./icon.png','./small.png','./apple-touch-icon.png','./maskable.png','./manifest.webmanifest','./vendor/qr-scanner.min.js','./vendor/qr-scanner-worker.min.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   await cache.addAll(assets.map(url=>new Request(new URL(url,self.registration.scope),{cache:'reload'})));
