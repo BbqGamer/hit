@@ -56,7 +56,15 @@ $('logout').onclick=()=>{
   say('authError','');$('spotify').close();home();
 };
 const select=$('devices');
-select.onchange=()=>{$('applyDevice').disabled=!select.value};
+const webPlayer=name=>/web player|odtwarzacz internetowy|chrome|firefox|safari|edge|brave|opera/i.test(name);
+const browserHint='Na komputerze kliknij raz Play w karcie open.spotify.com. Zostaw ją otwartą i skanuj telefonem.';
+function selectedHint(){
+  const name=select.selectedOptions[0]?.textContent||'';
+  const phoneHint='Włącz muzykę w Spotify na iPhonie i wróć do skanera. Jeśli iOS uśpi Spotify, otwórz je ponownie.';
+  say('deviceHint',webPlayer(name)?browserHint:/iphone/i.test(name)?phoneHint:
+    'Wybierz, gdzie ma grać muzyka. Karty nadal skanujesz telefonem.');
+}
+select.onchange=()=>{$('applyDevice').disabled=!select.value;selectedHint()};
 function addDevice(name,value=''){
   const option=document.createElement('option');
   option.textContent=name;option.value=value;select.append(option);
@@ -76,7 +84,7 @@ async function refreshDevices(){
     if(!target)addDevice(list.length?'Wybierz urządzenie':'Brak urządzeń');
     for(const d of list)addDevice(d.name||'Aktywny odtwarzacz Spotify',d.id);
     select.value=target?.id||'';select.disabled=!list.length;select.onchange();
-    say('deviceHint',list.length?'Brakuje urządzenia? Włącz na nim muzykę w Spotify i wróć tutaj.':
+    if(!list.length)say('deviceHint',
       restricted?'Spotify nie pozwala sterować tym urządzeniem. Wybierz inny odtwarzacz w Spotify.':
       'Włącz dowolny utwór w Spotify na tym samym koncie. Zostaw go włączonego i wróć tutaj.');
     return list;
@@ -102,7 +110,7 @@ $('applyDevice').onclick=()=>{
 };
 function cancel(){
   if(pendingCard)deviceRequest?.abort();
-  pendingCard=null;
+  pendingCard=null;$('checkPlayback').hidden=true;
   serial++;clearInterval(timer);controller?.abort();controller=new AbortController();
   playing=busy=false;$('toggle').disabled=false;
 }
@@ -162,27 +170,34 @@ async function retryOnReturn(){
   }finally{pending.checking=false}
 }
 function remoteError(err){
-  clearInterval(timer);action='retry';state(false);say('now','Nie udało się zagrać');
+  $('checkPlayback').hidden=true;clearInterval(timer);action='retry';state(false);say('now','Nie udało się zagrać');
   say('message',navigator.onLine===false?'Spotify wymaga internetu.':err.message||'Sprawdź połączenie.');
   $('transport').hidden=false;$('recover').hidden=false;$('fix').hidden=false;
 }
-async function startPlaying(track,stamp,signal,resume=false){
+async function startPlaying(track,stamp,signal,mode='start'){
   const target=device.id;
-  say('message','');say('now',resume?'Wznawiam…':'Włączam utwór…');
-  await spotify.play(resume?null:track,target,signal);
-  if(stamp!==serial)return;
+  $('checkPlayback').hidden=true;say('message','');
+  if(mode!=='check'){
+    say('now',mode==='resume'?'Wznawiam…':'Włączam utwór…');
+    await spotify.play(mode==='resume'?null:track,target,signal);
+    if(stamp!==serial)return;
+  }
   say('now','Sprawdzam odtwarzanie…');
-  const status=await spotify.confirmPlayback(track,target,signal,!resume,()=>{
+  const status=await spotify.confirmPlayback(track,target,signal,mode==='start',()=>{
     if(stamp===serial)say('now','Spotify zatrzymało utwór. Wznawiam…');
-  });
+  },mode==='check');
   if(stamp!==serial)return;
   busy=false;$('toggle').disabled=false;
-  if(status.paused){
-    remoteStarted=false;action='resume';state(false);
-    say('now','Spotify jest na pauzie');
-    say('message','Stuknij „Wznów”. Jeśli utwór nadal stoi, naciśnij Play na wybranym urządzeniu i spróbuj ponownie.');
-    $('transport').hidden=false;$('recover').hidden=false;return;
+  if(status.unconfirmed||status.paused){
+    remoteStarted=false;action=status.paused?'resume':'retry';state(false);
+    say('now',status.paused?'Spotify jest na pauzie':'Sprawdź odtwarzacz');
+    const help=webPlayer(device.name)?browserHint:'Włącz muzykę na urządzeniu „'+device.name+'”.';
+    const reason=status.unconfirmed?status.unconfirmed+' ':'';
+    say('message',reason+help+' Gdy usłyszysz muzykę, stuknij „Sprawdź odtwarzanie”.');
+    $('transport').hidden=$('recover').hidden=$('checkPlayback').hidden=false;
+    return;
   }
+  remoteStarted=true;
   if(status.position!=null)elapsed=status.position;
   $('recover').hidden=true;
   running();
@@ -243,14 +258,19 @@ $('toggle').onclick=async()=>{
   if(busy)return;
   if(playing)return pause();
   if(action!=='resume')return choose(current);
+  return continuePlayback('resume');
+};
+$('checkPlayback').onclick=()=>continuePlayback('check');
+async function continuePlayback(mode){
+  if(busy||!inGame||!currentTrack)return;
   const stamp=serial,scanReturn=returnCount;
-  busy=true;$('toggle').disabled=true;remoteStarted=true;
+  busy=true;$('toggle').disabled=true;remoteStarted=mode==='resume';
   try{
-    await startPlaying(currentTrack,stamp,controller.signal,true);
+    await startPlaying(currentTrack,stamp,controller.signal,mode);
   }catch(err){
     if(serial===stamp){busy=false;$('toggle').disabled=false;remoteStarted=false;remoteError(err);waitForDevice(err,scanReturn)}
   }
-};
+}
 $('fix').onclick=()=>{
   $('trackUrl').value=spotify.override(current)?spotify.link(current,deck[current]):'';
   say('badLink','');$('edit').showModal();

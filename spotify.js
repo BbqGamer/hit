@@ -151,33 +151,73 @@ function command(action,device,body,signal){
 export const play=(track,device,signal)=>command('play',device,track?{uris:['spotify:track:'+track],position_ms:0}:null,signal);
 export const pause=(device,signal)=>command('pause',device,null,signal);
 
-// A successful PUT only tells us that the command was received. Wait for
-// Connect to switch tracks before considering a single, targeted resume.
-export async function confirmPlayback(track,device,signal,autoResume,onResume){
-  let resumed=false;
-  const waits=[650,850,1250];
-  for(let i=0;i<waits.length;i++){
-    const wait=waits[i];
-    await new Promise(resolve=>setTimeout(resolve,wait));
+// Some Connect clients publish the new track and active device separately.
+// A missing player snapshot is not in itself evidence of a disconnection.
+function matches(item,track){
+  return item?.id===track||item?.linked_from?.id===track||item?.uri==='spotify:track:'+track;
+}
+async function inspectPlayback(track,device,signal,secondary){
+  const state=await api('/me/player','GET',null,signal);
+  signal.throwIfAborted();
+  const actual=state?.device;
+  if(actual?.is_restricted)return {issue:'restricted'};
+  if(device!==ACTIVE&&actual?.id&&actual.id!==device)return {issue:'other'};
+  let playback=state;
+  if(!matches(state?.item,track)&&secondary){
+    // The currently-playing endpoint has no device identity. Always corroborate
+    // it with a fresh device list before sending a command.
+    playback=await api('/me/player/currently-playing','GET',null,signal);
     signal.throwIfAborted();
-    const state=await api('/me/player','GET',null,signal);
-    signal.throwIfAborted();
-    const item=state?.item;
-    if(!item||!(item.id===track||item.linked_from?.id===track||item.uri==='spotify:track:'+track))continue;
-    const actual=state.device;
-    if(!actual||actual.is_restricted||actual.is_active===false)continue;
-    if(device!==ACTIVE&&actual.id!==device)continue;
-    const position=Number.isFinite(state.progress_ms)?state.progress_ms/1000:null;
-    if(state.is_playing===true)return {position,muted:actual.volume_percent===0};
-    if(state.is_playing!==false)continue;
-    if(i===0)continue; // Ignore the transient pause while loading the URI.
-    if(autoResume&&!resumed&&actual.id&&(position==null||position<1)){
-      onResume();resumed=true;
-      await play(null,actual.id,signal);
-      if(i===waits.length-1)waits.push(1250);
-      continue;
-    }
-    return {paused:true};
   }
-  throw new DeviceUnavailable('Spotify nie potwierdziło odtwarzania na wybranym urządzeniu.');
+  if(!matches(playback?.item,track))return {issue:playback?.item?'track':'empty'};
+  let target=actual;
+  if(!actual?.id||actual.is_active===false||playback!==state){
+    const data=await api('/me/player/devices','GET',null,signal);
+    signal.throwIfAborted();
+    const available=data?.devices||[];
+    const active=available.find(d=>d.is_active);
+    if(active&&device!==ACTIVE&&active.id!==device)return {issue:'other'};
+    target=device===ACTIVE?active:available.find(d=>d.id===device);
+    if(!target||target.is_restricted)return {issue:target?'restricted':'empty'};
+    // Without an active device, only trust an exact pair from the same
+    // snapshot. An inactive Web Player may already have loaded the track.
+    if(!target.is_active&&(!actual?.id||actual.id!==target.id||playback!==state))return {issue:'empty'};
+  }
+  if(typeof playback.is_playing!=='boolean')return {issue:'empty'};
+  return {
+    id:target.id,paused:!playback.is_playing,muted:target.volume_percent===0,
+    position:Number.isFinite(playback.progress_ms)?playback.progress_ms/1000:null,
+    canResume:!playback.actions?.disallows?.resuming
+  };
+}
+export async function confirmPlayback(track,device,signal,autoResume,onResume,checkOnly=false){
+  const waits=checkOnly?[0,650]:[550,800,1150,1600,2000];
+  let resumed=false,status;
+  for(let i=0;i<waits.length;i++){
+    await new Promise(resolve=>setTimeout(resolve,waits[i]));
+    signal.throwIfAborted();
+    status=await inspectPlayback(track,device,signal,i===2||i===waits.length-1);
+    if(status.issue)continue;
+    if(!status.paused)return status;
+    if(i===0)continue;
+    if(!autoResume||resumed||!status.id||!status.canResume||status.position>=1)return status;
+    onResume();resumed=true;
+    await play(null,status.id,signal);
+    // Allow two fresh observations after a late resume.
+    while(waits.length<i+3)waits.push(1250);
+  }
+  const {list,restricted}=await devices(signal);
+  signal.throwIfAborted();
+  const selected=list.find(d=>device===ACTIVE?d.is_active:d.id===device);
+  if(!selected){
+    if(restricted&&status.issue==='restricted')error('Spotify nie pozwala sterować tym urządzeniem.');
+    throw new DeviceUnavailable('Wybranego odtwarzacza nie ma już na liście urządzeń.');
+  }
+  const reason={
+    restricted:'Spotify nie pozwala sterować tym urządzeniem.',
+    other:'Spotify zgłasza inne aktywne urządzenie.',
+    track:'Spotify nadal zgłasza inny utwór.',
+    empty:'Odtwarzacz jest dostępny, ale nie zgłasza stanu utworu.'
+  };
+  return {unconfirmed:reason[status.issue]};
 }
