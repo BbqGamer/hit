@@ -107,7 +107,7 @@ export async function resolve(id,s,signal){
       track=exactMatch(s,data.tracks?.items||[]);
       if(track)break;
     }
-    if(!track)error('Brak pewnego dopasowania. Sprawdź numer karty po rundzie albo zeskanuj następną.');
+    if(!track)error('Brak pewnego dopasowania. Sprawdź numer karty lub zmień nagranie.');
     save('resolved:'+id,track);
   }
   return track;
@@ -119,11 +119,7 @@ export async function devices(signal){
   const data=await api('/me/player/devices','GET',null,signal);
   const reported=data?.devices??[];
   const list=reported.filter(d=>d?.id&&!d.is_restricted);
-  let active=reported.find(d=>d?.is_active);
-  if(!active&&!list.length){
-    const state=await api('/me/player','GET',null,signal);
-    if(state?.device?.is_active||state?.is_playing)active=state.device;
-  }
+  const active=reported.find(d=>d?.is_active);
   if(active&&!active.is_restricted&&!list.some(d=>d.id===active.id)){
     list.unshift({...active,id:active.id||ACTIVE,is_active:true});
   }
@@ -150,33 +146,3 @@ function command(action,device,body,signal){
 }
 export const play=(track,device,signal)=>command('play',device,track?{uris:['spotify:track:'+track],position_ms:0}:null,signal);
 export const pause=(device,signal)=>command('pause',device,null,signal);
-
-// A successful play command starts the round. Player state is advisory:
-// a slow, missing or different snapshot must not interrupt that round.
-async function pausedAtStart(track,device,signal){
-  const token=session();
-  if(!token||token.expires<=Date.now())return false;
-  // This optional read must never trigger forced reauthorization or logout.
-  const response=await fetch(API+'/me/player',{
-    method:'GET',headers:{Authorization:'Bearer '+token.access_token},cache:'no-store',signal
-  });
-  if(response.status!==200)return false;
-  const {item,device:actual,is_playing,progress_ms,actions}=await response.json();
-  return actual?.id===device&&!actual.is_restricted&&
-    (item?.id===track||item?.linked_from?.id===track||item?.uri==='spotify:track:'+track)&&
-    is_playing===false&&Number.isFinite(progress_ms)&&progress_ms>=0&&progress_ms<1000&&
-    !actions?.disallows?.resuming;
-}
-export async function recoverPausedStart(track,device,signal){
-  if(!track||!device||device===ACTIVE)return false;
-  const started=performance.now();
-  // Only resume a confirmed initial pause on the same track and device.
-  for(const delay of [1000,450]){
-    await new Promise(resolve=>setTimeout(resolve,delay));
-    if(signal.aborted||performance.now()-started>4500)return false;
-    if(!await pausedAtStart(track,device,signal))return false;
-  }
-  if(signal.aborted||performance.now()-started>4500)return false;
-  await play(null,device,signal);
-  return true;
-}

@@ -1,6 +1,6 @@
 {
-  "name": "Czyj to hit?",
-  "short_name": "Czyj to hit?",
+  "name": "Szulcster",
+  "short_name": "Szulcster",
   "lang": "pl",
   "display": "standalone",
   "scope": "./",
@@ -28,7 +28,7 @@
     }
   ],
   "id": "./",
-  "description": "Rodzinna gra muzyczna z 72 kartami, skanerem QR i Spotify Connect.",
+  "description": "Skanuj karty i odtwarzaj muzykę przez Spotify Connect.",
   "categories": [
     "games",
     "music"

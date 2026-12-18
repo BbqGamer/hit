@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="pl"><head><meta name="referrer" content="no-referrer">
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fcf5e5"><title>Czyj to hit?</title>
+<meta name="theme-color" content="#fcf5e5"><title>Szulcster</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Czyj to hit?">
+<meta name="apple-mobile-web-app-title" content="Szulcster">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.png"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>
@@ -14,24 +14,21 @@
 <symbol id="installIcon" viewBox="0 0 24 24"><path d="M5 10H3v11h18V10h-2M12 15V2m-5 5 5-5 5 5"/></symbol>
 <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3M3 16v3q0 2 2 2h3m8 0h3q2 0 2-2v-3M2 12h20"/></symbol>
 <symbol id="music" viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="18" rx="3.1" ry="2.6"/><ellipse cx="18" cy="16" rx="3.1" ry="2.6"/></symbol>
-<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.2q-2 1.3-2 2.8m0 3h.01"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
 <symbol id="again" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></symbol>
 <symbol id="keyboard" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.01M9 9h.01M13 9h.01M17 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15h8"/></symbol>
-<symbol id="bars" viewBox="0 0 24 24"><path stroke-width="2.8" d="M2 10v4m5-9v14m5-17v20m5-15v10m5-7v4"/></symbol>
 </svg>
 <main>
-<header><div class="brand"><svg><use href="#bars"/></svg> Rodzinna lista przebojów</div><button id="info" class="round" aria-label="Jak grać?"><svg><use href="#help"/></svg></button><button id="exit" class="round" hidden aria-label="Zakończ grę"><svg><use href="#close"/></svg></button></header>
+<header id="scanHeader" hidden><div class="brand">Szulc<em>ster</em></div><button id="exit" class="round" hidden aria-label="Zamknij skaner"><svg><use href="#close"/></svg></button></header>
 <section id="home">
 <div class="intro">
-<h1>Czyj to <em>hit?</em></h1>
+<h1>Szulc<em>ster</em></h1>
 <img src="./play.svg" class="art" alt="Ilustrowany czerwony gramofon z płytą winylową">
 </div>
 <div class="setup">
-<h2 id="mode">Spotify Connect</h2>
-<p id="subtitle" role="status">Przygotowuję talię.</p>
+<p id="subtitle" role="status"></p>
 <button id="start" class="primary" disabled><svg><use id="startIcon" href="#music"/></svg><span>Połącz ze Spotify</span></button>
-<button id="connect" class="secondary" hidden><svg><use href="#music"/></svg><span>Ustawienia Spotify</span></button>
+<button id="connect" class="link" hidden><svg><use href="#music"/></svg><span>Ustawienia Spotify</span></button>
 <button id="install" class="link" hidden><svg aria-hidden="true"><use href="#installIcon"/></svg><span>Zainstaluj aplikację</span></button>
 </div>
 </section>
@@ -51,10 +48,10 @@
     </label>
   </div>
 </div>
-<div class="actions"><button id="manual"><svg><use href="#keyboard"/></svg>Wpisz kod</button><button id="draw">Losuj kartę</button></div>
+<div class="actions"><button id="manual"><svg><use href="#keyboard"/></svg>Wpisz kod</button></div>
 <div id="player" aria-live="polite">
-<div id="card" hidden></div><h3 id="now">Czekam na kartę</h3><p id="message"></p>
-<div id="clip" hidden><progress id="elapsed" aria-label="Czas fragmentu" max="30" value="0"></progress><span id="seconds" aria-hidden="true">30 s</span></div>
+<div id="card" hidden></div><h3 id="now"></h3><p id="message"></p>
+<div id="clip" hidden><progress id="elapsed" aria-label="Czas fragmentu" max="60" value="0"></progress><span id="seconds" aria-hidden="true">1:00</span></div>
 <a id="openTrack" class="primary" target="_blank" rel="noopener noreferrer" hidden>Otwórz w Spotify</a>
 <button id="recover" class="secondary" hidden>Wybierz urządzenie</button>
 <div id="transport" hidden><button class="secondary" id="restart" aria-label="Od początku"><svg><use href="#again"/></svg></button><button id="toggle" class="primary">Pauza</button></div>
@@ -62,7 +59,6 @@
 </div>
 <p class="notice" role="status" id="notice"></p>
 </section>
-<footer id="foot"><span>72 KARTY</span><b>✦</b><span>1970 – 2025</span></footer>
 </main>
 <dialog id="installHelp" aria-labelledby="installTitle">
 <button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
@@ -76,29 +72,23 @@
 <dialog id="spotify"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
 <h2>Spotify Connect</h2>
 <div id="loggedOut">
-<p>Jeden telefon wystarczy dla wszystkich. Po połączeniu konta Premium muzykę odtwarza aplikacja Spotify. Skaner zostaje na ekranie.</p>
+<p>Do sterowania muzyką potrzebujesz Spotify Premium.</p>
 <p class="small"><a href="https://developer.spotify.com/policy" target="_blank" rel="noopener">Zasady Spotify (§ III.2)</a> wykluczają gry i quizy. Korzystaj z API tylko w dozwolonym zakresie.</p>
-<p class="small">Spotify poprosi o dostęp do listy urządzeń i sterowania muzyką. Logowanie obowiązuje w tej sesji.</p>
+<p class="small">Logowanie daje dostęp do urządzeń i sterowania muzyką w tej sesji.</p>
 <button id="retryLogin" class="primary">Połącz ze Spotify</button>
 <button id="manualMode" class="link">Skanuj bez logowania (tylko linki)</button></div>
 <div id="loggedIn" hidden>
 <label for="devices">Gdzie ma grać muzyka?</label>
 <select id="devices"></select><p role="status" id="deviceHint" class="small"></p>
 <button class="secondary" id="refreshDevices">Odśwież urządzenia</button>
-<label class="check"><input type="checkbox" id="shortClip" checked>Pauza po 30 sekundach</label>
 <button id="applyDevice" class="primary">Gotowe</button>
 <button id="logout" class="link">Rozłącz Spotify</button></div>
 <p role="alert" id="authError"></p></dialog>
 <dialog id="edit"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button><h2>Wersja utworu</h2><p>W Spotify wybierz „Udostępnij” i „Kopiuj link do utworu”. Zmiana dotyczy tylko tej karty na tym urządzeniu.</p>
 <form id="mapping"><input type="text" id="trackUrl" placeholder="https://open.spotify.com/track/…" aria-label="Link do utworu"><p class="small">Zostaw puste pole, żeby przywrócić domyślne dopasowanie.</p><p id="badLink" role="alert"></p><button class="primary">Zapisz</button></form></dialog>
-<dialog id="rules"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
-<h2>Jak grać?</h2>
-<ol><li>Połóżcie karty kodami do góry. Wystarczy jeden telefon, najlepiej z głośnikiem.</li><li>Połącz Spotify, wybierz urządzenie, dotknij „Zaczynamy” i zezwól na użycie aparatu. Pokaż kod jednej karty lub wybierz „Losuj kartę”.</li><li>Po usłyszeniu fragmentu każdy typuje osobę i rok. Odwróćcie kartę. Punkt za osobę i punkt za najbliższy rok. Remisujący też dostają punkt.</li><li>Po ośmiu kartach podliczcie punkty. Wygrywa osoba z najwyższym wynikiem!</li></ol>
-<p>W trybie losowania znajdźcie w talii wyświetlony numer. Na karcie z dwoma imionami liczy się każde z nich.</p>
-<p>Nowa karta zmienia piosenkę. Ten sam kod nie przerywa muzyki. Spotify wymaga internetu. Na ekranie blokady i wyświetlaczu głośnika może pojawić się tytuł.</p><button class="primary dismiss">Jasne!</button></dialog>
 <dialog id="entry"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
 <h2>Numer karty</h2><p>Wpisz trzy cyfry spod kodu QR.</p>
 <form id="keypad"><input type="text" inputmode="numeric" id="number" placeholder="000" maxlength="3" pattern="[0-9]{3}" required aria-label="Numer karty" autocomplete="off">
 <p id="unknown" role="alert"></p><button class="primary">Zagraj</button></form></dialog>
-<noscript>Włącz JavaScript w przeglądarce, żeby zagrać.</noscript>
+<noscript>Włącz JavaScript w przeglądarce, żeby skanować karty.</noscript>
 </body></html>

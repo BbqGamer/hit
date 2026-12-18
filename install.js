@@ -13,14 +13,14 @@ export function setupInstall(){
 
   function update(){
     button.hidden=installed||navigator.standalone===true||!!display?.matches||location.protocol==='file:';
-    button.querySelector('span').textContent=apple?'Jak dodać grę do ekranu głównego?':
+    button.querySelector('span').textContent=apple?'Dodaj do ekranu głównego':
       secure?'Zainstaluj aplikację':'Jak zainstalować aplikację?';
     if(button.hidden&&dialog.open)dialog.close();
   }
 
   function help(){
     warning.hidden=secure;
-    if(!secure)warning.textContent='Na tym adresie HTTP możesz korzystać z gry przez Wi-Fi. Skaner na żywo i tryb offline wymagają HTTPS. Opcja dodania skrótu zależy od przeglądarki.';
+    if(!secure)warning.textContent='Na tym adresie HTTP możesz korzystać z aplikacji przez Wi-Fi. Skaner na żywo i tryb offline wymagają HTTPS. Opcja dodania skrótu zależy od przeglądarki.';
     document.getElementById('installTitle').textContent=apple?'Dodaj do ekranu głównego':'Instalacja aplikacji';
     let instructions;
     if(apple){
@@ -32,7 +32,7 @@ export function setupInstall(){
       address.textContent=location.origin+location.pathname;
       note.append(address);
     }else if(android){
-      instructions=['Otwórz grę w Chrome i rozwiń menu ⋮.',
+      instructions=['Otwórz aplikację w Chrome i rozwiń menu ⋮.',
         'Wybierz „Dodaj do ekranu głównego” i potwierdź instalację lub utworzenie skrótu.'];
       note.textContent='Jeśli przeglądarka proponuje tylko skrót, sprawdź, czy adres zaczyna się od https://.';
     }else{

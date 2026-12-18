@@ -8,15 +8,12 @@ import {scanned} from './library.js';
 setupInstall();
 const $=id=>document.getElementById(id);
 const say=(id,text)=>{$(id).textContent=text};
-const ids=Object.keys(deck).sort(),seen=new Set();
+const clipSeconds=$('elapsed').max;
 const video=document.querySelector('video');
 let current=null,serial=0,controller,playing=false,inGame=false,links=false;
 let initial=scanned(location.href),noticeTimer;
 let device=null,deviceRequest,remoteStarted=false,pendingCard=null,returnCount=0;
 let timer,elapsed=0,since=0,action='',busy=false;
-const short=()=>$('shortClip').checked;
-$('shortClip').checked=localStorage.getItem('shortClip')!=='no';
-$('shortClip').onchange=()=>localStorage.setItem('shortClip',short()?'yes':'no');
 function notice(text){
   say('notice',text);clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>say('notice',''),5000);
@@ -28,13 +25,8 @@ function home(){
   $('connect').hidden=false;
   $('connect').querySelector('span').textContent=device?.name||(online?'Ustawienia Spotify':'Inne opcje');
   $('startIcon').setAttribute('href',online&&device?'#scan':'#music');
-  $('start').querySelector('span').textContent=!online?'Połącz ze Spotify':!device?'Wybierz urządzenie':initial?'Zagraj kartę '+initial:'Zaczynamy';
-  say('mode',online&&device?'Wszyscy zgadują':'Spotify Connect');
-  say('subtitle',!online?'Połącz konto Premium raz na całą rozgrywkę. Potem wystarczy zeskanować kartę.':
-    !device?'Otwórz Spotify na telefonie lub głośniku i wybierz, gdzie ma grać muzyka.':
-    short()?'Skanuj po jednej karcie. Każdy fragment trwa 30 sekund.':'Kolejny skan zmieni utwór. Muzykę możesz zatrzymać w każdej chwili.');
+  $('start').querySelector('span').textContent=!online?'Połącz ze Spotify':!device?'Wybierz urządzenie':initial?'Zagraj kartę '+initial:'Skanuj kartę';
 }
-$('info').onclick=()=>$('rules').showModal();
 document.querySelectorAll('.dismiss').forEach(el=>el.onclick=()=>el.closest('dialog').close());
 async function login(){
   if($('retryLogin').disabled)return;
@@ -120,12 +112,12 @@ function state(running){
 }
 function progress(seconds){
   $('elapsed').value=seconds;
-  say('seconds',Math.max(0,Math.ceil(30-seconds))+' s');
+  const left=Math.max(0,Math.ceil(clipSeconds-seconds));
+  say('seconds',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
 }
 function running(){
   action='play';state(true);since=performance.now();
-  say('now','Gra w Spotify');$('transport').hidden=false;
-  if(!short())return;
+  say('now','');$('transport').hidden=false;
   $('clip').hidden=false;progress(elapsed);
   clearInterval(timer);
   timer=setInterval(updateClock,200);
@@ -134,7 +126,7 @@ function running(){
 function updateClock(){
   const seconds=elapsed+(performance.now()-since)/1000;
   progress(seconds);
-  if(seconds>=30)pause(true);
+  if(seconds>=clipSeconds)pause(true);
 }
 // Replaying is opt-in through the original scan, and only for the exact
 // device previously selected. Names and the "active" alias can change.
@@ -182,26 +174,17 @@ async function startPlaying(track,stamp,signal){
   busy=false;$('toggle').disabled=false;
   remoteStarted=true;$('recover').hidden=true;
   running();
-  if(track){
-    // No status read is on the critical path. A user pause or new scan
-    // invalidates both the observation and any queued resume.
-    spotify.recoverPausedStart(track,target,signal).then(resumed=>{
-      if(!resumed||signal.aborted||stamp!==serial||!playing)return;
-      since=performance.now();
-      if(short())progress(0);
-    }).catch(()=>{ /* Best effort only. Keep the timer and controls live. */ });
-  }
 }
 async function choose(id){
   if(!inGame||!Object.hasOwn(deck,id))return;
   let sending=false;
   const scanReturn=returnCount;
-  cancel();current=id;seen.add(id);code.value='';cardFeedback();
+  cancel();current=id;code.value='';cardFeedback();
   const stamp=serial,signal=controller.signal;
   elapsed=0;action='';
   for(const name of ['openTrack','fix','transport','recover','clip'])$(name).hidden=true;
   $('card').hidden=false;say('card','Karta '+id);say('notice','');say('message','');
-  say('now','Chwileczkę…');
+  say('now','');
   if(links){
     const url=spotify.link(id,deck[id]);
     $('openTrack').href=url;
@@ -231,10 +214,10 @@ async function pause(end=false){
     await spotify.pause(device.id,controller.signal);
     if(serial!==stamp)return;
     remoteStarted=false;
-    const done=end||(short()&&elapsed>=30);
+    const done=end||elapsed>=clipSeconds;
     action=done?'end':'resume';state(false);
-    if(done)progress(30);
-    say('now',done?'Koniec fragmentu':'Pauza');
+    progress(elapsed);
+    say('now','');say('message','');
   }catch(err){
     if(serial===stamp){
       state(true);say('now','Muzyka może nadal grać');say('message','Spróbuj ponownie zatrzymać Spotify.');
@@ -325,17 +308,12 @@ $('keypad').onsubmit=e=>{
   if(!Object.hasOwn(deck,id)){say('unknown','Nie ma takiej karty. Sprawdź trzy cyfry.');return}
   $('entry').close();choose(id);
 };
-$('draw').onclick=()=>{
-  if(seen.size===ids.length)seen.clear();
-  const pool=ids.filter(id=>!seen.has(id)&&id!==current);
-  choose(pool[Math.floor(Math.random()*pool.length)]);
-};
 function showGame(flag){
-  inGame=flag;$('home').hidden=$('info').hidden=$('foot').hidden=flag;
+  inGame=flag;$('home').hidden=flag;$('scanHeader').hidden=!flag;
   $('game').hidden=$('exit').hidden=!flag;window.scrollTo(0,0);
 }
 function begin(manual=false){
-  links=manual;code.value='';cardFeedback();showGame(true);openCamera();
+  say('subtitle','');links=manual;code.value='';cardFeedback();showGame(true);openCamera();
   if(initial){choose(initial);initial=null;history.replaceState(null,'',spotify.redirect)}
 }
 $('start').onclick=()=>{
@@ -350,9 +328,9 @@ $('manualMode').onclick=()=>{
 function exitGame(){
   cancel();clearTimeout(noticeTimer);camera.close();
   if(remoteStarted&&device&&spotify.connected())spotify.pause(device.id).catch(()=>say('subtitle','W razie potrzeby zatrzymaj utwór w Spotify.'));
-  remoteStarted=false;current=null;seen.clear();
+  remoteStarted=false;current=null;
   for(const el of ['card','openTrack','fix','transport','recover','clip'])$(el).hidden=true;
-  say('now','Czekam na kartę');say('message','');say('notice','');showGame(false);home();
+  say('now','');say('message','');say('notice','');showGame(false);home();
 }
 $('exit').onclick=exitGame;
 function foreground(){
@@ -361,7 +339,7 @@ function foreground(){
   if(inGame&&pendingCard)retryOnReturn();
   else if($('spotify').open&&spotify.connected())refreshDevices();
   if(!inGame)return;
-  if(playing&&short()&&!busy)updateClock();
+  if(playing&&!busy)updateClock();
   camera.resume();
 }
 document.addEventListener('visibilitychange',()=>{
