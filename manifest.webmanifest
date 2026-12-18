@@ -28,7 +28,7 @@
     }
   ],
   "id": "./",
-  "description": "Rodzinna gra muzyczna z 72 kartami, skanerem QR i zagadkami.",
+  "description": "Rodzinna gra muzyczna z 72 kartami, skanerem QR i Spotify Connect.",
   "categories": [
     "games",
     "music"

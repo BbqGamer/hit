@@ -17,7 +17,7 @@ export async function connect(client,card){
   const verifier=random(),state=random();
   const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
   save('request',{client,state,verifier,time:Date.now(),card});
-  const params=new URLSearchParams({response_type:'code',client_id:client,scope:'user-modify-playback-state',
+  const params=new URLSearchParams({response_type:'code',client_id:client,scope:'user-read-playback-state user-modify-playback-state',
     redirect_uri:redirect,state,code_challenge_method:'S256',code_challenge:challenge});
   location.assign(account+'/authorize?'+params);
 }
@@ -61,7 +61,7 @@ async function api(path,method='GET',body,signal,retry=false){
   if(res.status===401&&!retry)return api(path,method,body,signal,true);
   if(res.status===401){logout();error('Sesja wygasła. Połącz Spotify ponownie.')}
   if(res.status===403)error('Odmowa dostępu. Sprawdź Premium i uprawnienia konta w panelu Spotify.');
-  if(res.status===404)error('Włącz utwór w Spotify na wybranym urządzeniu, wróć tu i ponów próbę.');
+  if(res.status===404)error('Otwórz Spotify na urządzeniu i odśwież listę urządzeń.');
   if(res.status===429)error('Limit Spotify. Spróbuj za '+(res.headers.get('Retry-After')||30)+' s.');
   if(!res.ok)error('Spotify nie wykonało polecenia. Spróbuj ponownie.');
   if(method==='GET')return res.json();
@@ -94,10 +94,31 @@ export async function resolve(id,s,signal){
       track=exactMatch(s,data.tracks?.items||[]);
       if(track)break;
     }
-    if(!track)error('Brak pewnego dopasowania. Wyszukaj w Spotify i zapisz link przez „Zmień nagranie”.');
+    if(!track)error('Brak pewnego dopasowania. Sprawdź numer karty po rundzie albo zeskanuj następną.');
     save('resolved:'+id,track);
   }
   return track;
 }
-export const play=(track,signal)=>api('/me/player/play','PUT',track?{uris:['spotify:track:'+track],position_ms:0}:null,signal);
-export const pause=signal=>api('/me/player/pause','PUT',null,signal);
+export async function devices(signal){
+  const data=await api('/me/player/devices','GET',null,signal);
+  return data.devices.filter(d=>d.id&&!d.is_restricted);
+}
+// Serialize commands. If another card arrives, skip stale queued commands but
+// let an already submitted request finish before sending the replacement.
+let tail=Promise.resolve();
+function command(action,device,body,signal){
+  if(!device)error('Wybierz urządzenie Spotify.');
+  const send=async()=>{
+    signal?.throwIfAborted();
+    const timeout=new AbortController();
+    const timer=setTimeout(()=>timeout.abort(),10000);
+    try{
+      await api('/me/player/'+action+'?'+new URLSearchParams({device_id:device}),'PUT',body,timeout.signal);
+    }finally{clearTimeout(timer)}
+  };
+  const result=tail.then(send);
+  tail=result.catch(()=>{});
+  return result;
+}
+export const play=(track,device,signal)=>command('play',device,track?{uris:['spotify:track:'+track],position_ms:0}:null,signal);
+export const pause=(device,signal)=>command('pause',device,null,signal);

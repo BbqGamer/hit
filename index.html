@@ -28,9 +28,10 @@
 <img src="./play.svg" class="art" alt="Ilustrowany czerwony gramofon z płytą winylową">
 </div>
 <div class="setup">
-<div class="modes" role="group" aria-label="Źródło dźwięku"><button id="spotMode" aria-pressed="true">Spotify</button><button id="localMode" aria-pressed="false">Pliki i zagadki</button></div><h2 id="mode">Chwileczkę…</h2><p id="subtitle" role="status">Przygotowuję talię.</p>
-<button id="start" class="primary" disabled><svg><use href="#scan"/></svg><span>Zaczynamy</span></button>
-<button id="connect" class="secondary"><svg><use href="#music"/></svg><span>Ustawienia Spotify</span></button><button id="library" hidden class="secondary"><svg><use href="#music"/></svg>Moja muzyka <span class="badge" id="count">0 / 72</span></button>
+<h2 id="mode">Spotify Connect</h2>
+<p id="subtitle" role="status">Przygotowuję talię.</p>
+<button id="start" class="primary" disabled><svg><use id="startIcon" href="#music"/></svg><span>Połącz ze Spotify</span></button>
+<button id="connect" class="secondary" hidden><svg><use href="#music"/></svg><span>Ustawienia Spotify</span></button>
 <button id="install" class="link" hidden><svg aria-hidden="true"><use href="#installIcon"/></svg><span>Zainstaluj aplikację</span></button>
 </div>
 </section>
@@ -53,7 +54,11 @@
 <div class="actions"><button id="manual"><svg><use href="#keyboard"/></svg>Wpisz kod</button><button id="draw">Losuj kartę</button></div>
 <div id="player" aria-live="polite">
 <div id="card" hidden></div><h3 id="now">Czekam na kartę</h3><p id="message"></p>
-<a id="openTrack" class="primary" target="_blank" rel="noopener noreferrer" hidden>Otwórz w Spotify</a><button class="link" id="fix" hidden>Zmień nagranie</button><div id="transport" hidden><button class="secondary" id="restart" aria-label="Od początku"><svg><use href="#again"/></svg></button><button id="toggle" class="primary">Pauza</button></div>
+<div id="clip" hidden><progress id="elapsed" aria-label="Czas fragmentu" max="30" value="0"></progress><span id="seconds" aria-hidden="true">30 s</span></div>
+<a id="openTrack" class="primary" target="_blank" rel="noopener noreferrer" hidden>Otwórz w Spotify</a>
+<button id="recover" class="secondary" hidden>Sprawdź połączenie</button>
+<div id="transport" hidden><button class="secondary" id="restart" aria-label="Od początku"><svg><use href="#again"/></svg></button><button id="toggle" class="primary">Pauza</button></div>
+<button class="link" id="fix" hidden>Zmień nagranie</button>
 </div>
 <p class="notice" role="status" id="notice"></p>
 </section>
@@ -69,35 +74,32 @@
 <button class="primary dismiss">Rozumiem</button>
 </dialog>
 <dialog id="spotify"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
-<h2>Spotify</h2><p>Bez logowania możesz otwierać piosenki ręcznie. Ekran Spotify zdradzi odpowiedź, więc trzymaj go przy sobie.</p>
-<div id="loggedOut"><h3>Sterowanie odtwarzaniem</h3>
-<p>Wymaga Premium i włączonej aplikacji Spotify. <a href="https://developer.spotify.com/personal/documentation/policy" target="_blank" rel="noopener">Zasady Spotify (§ III.2)</a> wykluczają gry i quizy. Korzystaj z API tylko w dozwolonym zakresie.</p>
-<form id="authorization"><label>Client ID aplikacji<input id="client" type="text" required pattern="[a-zA-Z0-9]{32}" placeholder="32 znaki" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
-<p class="small">W <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">panelu Spotify</a> ustaw poniższy Redirect URI. Nie podawaj Client Secret.</p><code id="uri"></code>
-<p class="small">Uprawnienie służy do sterowania odtwarzaniem. Tokeny pozostają w tej karcie do wylogowania lub zamknięcia sesji.</p>
-<button class="primary">Połącz ze Spotify</button></form></div>
-<div id="loggedIn" hidden><p>Połączono. Włącz na chwilę utwór w Spotify na wybranym urządzeniu, zatrzymaj i wróć tutaj.</p><button id="logout" class="secondary">Rozłącz Spotify</button></div>
-<p role="alert" id="authError"></p><button class="link dismiss">Wróć</button></dialog>
+<h2>Spotify Connect</h2>
+<div id="loggedOut">
+<p>Jeden telefon wystarczy dla wszystkich. Po połączeniu konta Premium muzykę odtwarza aplikacja Spotify. Skaner zostaje na ekranie.</p>
+<p class="small"><a href="https://developer.spotify.com/policy" target="_blank" rel="noopener">Zasady Spotify (§ III.2)</a> wykluczają gry i quizy. Korzystaj z API tylko w dozwolonym zakresie.</p>
+<form id="authorization">
+<label>Client ID aplikacji Spotify<input id="client" type="text" required pattern="[a-zA-Z0-9]{32}" placeholder="32 znaki" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+<p class="small">W <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">panelu Spotify</a> ustaw ten adres powrotu (Redirect URI). Nie podawaj Client Secret.</p>
+<code id="uri"></code><button type="button" class="link" id="copyUri">Kopiuj adres</button>
+<p class="small">Potrzebujemy dostępu do listy urządzeń i sterowania muzyką. Logowanie obowiązuje w tej sesji.</p>
+<button class="primary">Połącz ze Spotify</button></form>
+<button id="manualMode" class="link">Skanuj bez logowania (tylko linki)</button></div>
+<div id="loggedIn" hidden>
+<label for="devices">Gdzie ma grać muzyka?</label>
+<select id="devices"></select><p role="status" id="deviceHint" class="small"></p>
+<button class="secondary" id="refreshDevices">Odśwież urządzenia</button>
+<label class="check"><input type="checkbox" id="shortClip" checked>Pauza po 30 sekundach</label>
+<button id="applyDevice" class="primary">Gotowe</button>
+<button id="logout" class="link">Rozłącz Spotify</button></div>
+<p role="alert" id="authError"></p></dialog>
 <dialog id="edit"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button><h2>Wersja utworu</h2><p>W Spotify wybierz „Udostępnij” i „Kopiuj link do utworu”. Zmiana dotyczy tylko tej karty na tym urządzeniu.</p>
 <form id="mapping"><input type="text" id="trackUrl" placeholder="https://open.spotify.com/track/…" aria-label="Link do utworu"><p class="small">Zostaw puste pole, żeby przywrócić domyślne dopasowanie.</p><p id="badLink" role="alert"></p><button class="primary">Zapisz</button></form></dialog>
 <dialog id="rules"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
 <h2>Jak grać?</h2>
-<ol><li>Połóżcie karty kodami do góry. Wystarczy jeden telefon, najlepiej z głośnikiem.</li><li>Kliknij „Zaczynamy” i zezwól na użycie aparatu. Pokaż kod jednej karty lub wybierz „Losuj kartę”.</li><li>Po usłyszeniu piosenki lub zagadki każdy typuje osobę i rok. Odwróćcie kartę. Punkt za osobę i punkt za najbliższy rok. Remisujący też dostają punkt.</li><li>Po ośmiu kartach podliczcie punkty. Wygrywa osoba z najwyższym wynikiem!</li></ol>
+<ol><li>Połóżcie karty kodami do góry. Wystarczy jeden telefon, najlepiej z głośnikiem.</li><li>Połącz Spotify, dotknij „Zaczynamy” i zezwól na użycie aparatu. Pokaż kod jednej karty lub wybierz „Losuj kartę”.</li><li>Po usłyszeniu fragmentu każdy typuje osobę i rok. Odwróćcie kartę. Punkt za osobę i punkt za najbliższy rok. Remisujący też dostają punkt.</li><li>Po ośmiu kartach podliczcie punkty. Wygrywa osoba z najwyższym wynikiem!</li></ol>
 <p>W trybie losowania znajdźcie w talii wyświetlony numer. Na karcie z dwoma imionami liczy się każde z nich.</p>
-<p id="offline"></p><button class="primary dismiss">Jasne!</button></dialog>
-<dialog id="lib"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
-<h2>Moja muzyka</h2><p>Wybierz kilka nagrań naraz. Nazwij pliki numerem karty, np. <strong>425.mp3</strong>, albo tytułem ze spisu. Pliki zostają na tym urządzeniu.</p>
-<label class="primary" for="files"><svg><use href="#music"/></svg>Dodaj nagrania</label>
-<input type="file" id="files" multiple accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg">
-<p id="report" role="status"></p><progress id="progress" hidden></progress>
-<details id="problems" hidden><summary>Pominięte pliki</summary><ul id="errors"></ul></details>
-<p id="totals"></p>
-<label class="check"><input type="checkbox" id="speech" checked>Czytaj zagadki na głos</label>
-<p class="small">Jeśli brakuje nagrania, wyświetlimy zagadkę. Głos zależy od obsługi języka polskiego w telefonie. Ponowny import tego samego numeru zastępuje utwór.</p>
-<details><summary>Karty bez nagrań</summary><p id="missing"></p></details>
-<details id="manage"><summary>Zapisane nagrania</summary><div id="stored"></div></details>
-<button class="secondary dismiss">Gotowe</button>
-</dialog>
+<p>Nowa karta zmienia piosenkę. Ten sam kod nie przerywa muzyki. Spotify wymaga internetu. Na ekranie blokady i wyświetlaczu głośnika może pojawić się tytuł.</p><button class="primary dismiss">Jasne!</button></dialog>
 <dialog id="entry"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
 <h2>Numer karty</h2><p>Wpisz trzy cyfry spod kodu QR.</p>
 <form id="keypad"><input type="text" inputmode="numeric" id="number" placeholder="000" maxlength="3" pattern="[0-9]{3}" required aria-label="Numer karty" autocomplete="off">
