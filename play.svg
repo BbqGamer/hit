@@ -1,0 +1,33 @@
+<svg viewBox="0 0 390 260" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<path id="s" d="M0-15Q1-1 12 0Q1 1 0 15Q-1 1-12 0Q-1-1 0-15" />
+<path id="note" d="M0 0v-24l20-4v24m0-19L0-19" fill="none" stroke-width="4" stroke-linejoin="round"/>
+<g id="n"><use href="#note"/><ellipse rx="6" ry="4.3" cx="-4"/><ellipse rx="6" ry="4.3" cx="16" cy="-4"/></g>
+<clipPath id="disc"><circle cx="155" cy="126" r="94"/></clipPath>
+</defs>
+<g fill="#f3ae29"><use href="#s" transform="translate(43 53) scale(1.35)"/><use href="#s" transform="translate(353 190)"/><use href="#s" transform="translate(323 20) scale(.6)"/></g>
+<g stroke="#113c34" fill="#113c34"><use href="#n" transform="translate(333 76) rotate(14) scale(.95)"/><use href="#n" transform="translate(32 204) rotate(-17) scale(.74)"/></g>
+<g transform="rotate(-7 193 130)" stroke="#123b32" stroke-width="3.7" stroke-linejoin="round">
+<rect x="68" y="63" width="266" height="177" rx="19" fill="#123b32"/>
+<rect x="60" y="51" width="268" height="181" rx="18" fill="#b53728"/>
+<rect x="60" y="40" width="268" height="181" rx="18" fill="#fa634b"/>
+<path d="M73 174v21q0 12 13 12h23M246 52h60q10 0 10 12" fill="none" stroke="#ff9a76" stroke-linecap="round"/>
+<circle cx="155" cy="126" r="97" fill="#102f2c"/>
+<g clip-path="url(#disc)">
+<path d="M155 126L24 68 107 7ZM155 126L280 175 208 253Z" fill="#31564b" stroke="none"/>
+<g fill="none" stroke="#789383" stroke-width="1" opacity=".54">
+<circle cx="155" cy="126" r="88"/><circle cx="155" cy="126" r="83"/><circle cx="155" cy="126" r="77"/><circle cx="155" cy="126" r="68"/><circle cx="155" cy="126" r="61"/><circle cx="155" cy="126" r="55"/><circle cx="155" cy="126" r="50"/><circle cx="155" cy="126" r="45"/>
+</g></g>
+<circle cx="155" cy="126" r="36" fill="#ffc149"/>
+<path d="M128 121a28 28 0 0 1 54 0" fill="#f6694c" stroke="none"/>
+<circle cx="155" cy="126" r="5" fill="#fff5df"/>
+<path d="M148 145h14m-9 5h4" stroke-width="2" stroke-linecap="round"/>
+<circle cx="288" cy="77" r="18" fill="#ffbe40"/>
+<path d="M288 78v53l-48 38" fill="none" stroke-width="14" stroke-linecap="round"/><path d="M288 78v53l-48 38" fill="none" stroke="#fff1d2" stroke-width="7" stroke-linecap="round"/>
+<circle cx="288" cy="77" r="8" fill="#fff1d2"/>
+<g transform="rotate(-37 236 173)"><rect x="219" y="163" width="33" height="18" rx="4" fill="#fff1d2"/><path d="M226 164v15" stroke-width="5"/></g>
+<rect x="271" y="183" width="38" height="17" rx="8" fill="#113c34"/><circle cx="297" cy="191" r="6" fill="#ffbf3b" stroke="none"/>
+</g>
+<g fill="#fffbec"><use href="#s" transform="translate(109 82) scale(1.1)"/><use href="#s" transform="translate(124 67) scale(.46)"/></g>
+<g fill="#df482f"><use href="#s" transform="translate(354 116) scale(.6)"/><use href="#s" transform="translate(42 147) scale(.6)"/></g>
+</svg>

@@ -1,0 +1,36 @@
+{
+  "name": "Czyj to hit?",
+  "short_name": "Czyj to hit?",
+  "lang": "pl",
+  "display": "standalone",
+  "scope": "./",
+  "start_url": "./",
+  "theme_color": "#fcf5e5",
+  "background_color": "#fcf5e5",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./small.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./",
+  "description": "Rodzinna gra muzyczna z 72 kartami, skanerem QR i zagadkami.",
+  "categories": [
+    "games",
+    "music"
+  ]
+}

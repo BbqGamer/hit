@@ -1,0 +1,103 @@
+const API='https://api.spotify.com/v1';
+const account='https://accounts.spotify.com';
+const error=msg=>{throw new Error(msg)};
+const read=k=>JSON.parse(sessionStorage.getItem('hit:'+k)||'null');
+const save=(k,v)=>sessionStorage.setItem('hit:'+k,JSON.stringify(v));
+const b64=data=>btoa(String.fromCharCode(...new Uint8Array(data))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+const random=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
+export const redirect=location.origin+location.pathname;
+export const connected=()=>!!read('token')?.access_token;
+let generation=0,refreshing;
+export function logout(){
+  generation++;save('token',null);save('request',null);
+}
+export async function connect(client,card){
+  if(!/^[a-zA-Z0-9]{32}$/.test(client))error('Nieprawidłowy Client ID.');
+  if(!window.isSecureContext || !(location.protocol==='https:' || location.hostname==='127.0.0.1'))error('Użyj HTTPS lub adresu 127.0.0.1.');
+  const verifier=random(),state=random();
+  const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+  save('request',{client,state,verifier,time:Date.now(),card});
+  const params=new URLSearchParams({response_type:'code',client_id:client,scope:'user-modify-playback-state',
+    redirect_uri:redirect,state,code_challenge_method:'S256',code_challenge:challenge});
+  location.assign(account+'/authorize?'+params);
+}
+async function requestToken(fields,prior){
+  const n=generation;
+  const response=await fetch(account+'/api/token',{method:'POST',body:new URLSearchParams(fields),cache:'no-store'});
+  if(n!==generation)error('Sesja zamknięta.');
+  if(!response.ok){
+    if(response.status===400||response.status===401)logout();
+    error('Połącz Spotify ponownie. Sprawdź Client ID i Redirect URI.');
+  }
+  const result=await response.json();
+  if(n!==generation||!result.access_token)error('Nie udało się otworzyć sesji.');
+  const token={client:fields.client_id,access_token:result.access_token,refresh_token:result.refresh_token||prior,
+    expires:Date.now()+result.expires_in*1000};
+  save('token',token);return token;
+}
+export async function callback(){
+  const q=new URLSearchParams(location.search);
+  if(!q.has('code')&&!q.has('error'))return;
+  const request=read('request');
+  history.replaceState(null,'',redirect);
+  if(!request||request.state!==q.get('state')||Date.now()-request.time>600000)error('Nieaktualna sesja. Zacznij logowanie ponownie.');
+  save('request',null);
+  if(q.has('error')||!q.get('code'))error('Anulowano logowanie w Spotify.');
+  await requestToken({client_id:request.client,grant_type:'authorization_code',code:q.get('code'),redirect_uri:redirect,code_verifier:request.verifier});
+  return request.card;
+}
+async function auth(force){
+  const token=read('token');
+  if(!token)error('Połącz Spotify ponownie.');
+  if(!force&&token.expires>Date.now()+45000)return token.access_token;
+  if(!token.refresh_token){logout();error('Sesja wygasła. Połącz ponownie.')}
+  refreshing??=requestToken({client_id:token.client,grant_type:'refresh_token',refresh_token:token.refresh_token},token.refresh_token).finally(()=>{refreshing=null});
+  return (await refreshing).access_token;
+}
+async function api(path,method='GET',body,signal,retry=false){
+  const headers={Authorization:'Bearer '+await auth(retry)};
+  if(body)headers['Content-Type']='application/json';
+  const res=await fetch(API+path,{method,headers,cache:'no-store',signal,body:body?JSON.stringify(body):undefined});
+  if(res.status===401&&!retry)return api(path,method,body,signal,true);
+  if(res.status===401){logout();error('Sesja wygasła. Połącz Spotify ponownie.')}
+  if(res.status===403)error('Odmowa dostępu. Sprawdź Premium i uprawnienia konta w panelu Spotify.');
+  if(res.status===404)error('Włącz utwór w Spotify na wybranym urządzeniu, wróć tu i ponów próbę.');
+  if(res.status===429)error('Limit Spotify. Spróbuj za '+(res.headers.get('Retry-After')||30)+' s.');
+  if(!res.ok)error('Spotify nie wykonało polecenia. Spróbuj ponownie.');
+  if(method==='GET')return res.json();
+}
+export const clean=text=>text.toLowerCase().replaceAll('ł','l').normalize('NFD').replace(/[^a-z0-9]/g,'');
+const mainArtist=s=>s.artist.split(/ feat\. | i Anawa|, Bad Bunny/)[0];
+const strip=s=>clean(s).replace(/^the/,'');
+export function exactMatch(song,data){
+  const artists=[strip(mainArtist(song))];
+  if(artists[0]==='bandaiwanda')artists.push('wandaibanda');
+  if(artists[0]==='beatakozidrak')artists.push('beata');
+  const hits=data.filter(t=>t?.id&&t.is_playable!==false&&t.artists?.some(a=>artists.includes(strip(a.name)))&&
+    clean(t.name.split(/\s+(?:\(feat\.|\[feat\.|- (?:\d{4} )?remaster)/i)[0])===clean(song.title));
+  return hits[0]?.id;
+}
+export function parseTrack(link){
+  return link.trim().match(/^(?:https:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?track\/|spotify:track:)([a-zA-Z0-9]{22})(?:\?[^#\s]*)?$/)?.[1];
+}
+export const override=id=>localStorage.getItem('track:'+id);
+const known=(id,s)=>override(id)||s.track||read('resolved:'+id);
+export function link(id,s){
+  const t=known(id,s);
+  return t?'https://open.spotify.com/track/'+t:'https://open.spotify.com/search/'+encodeURIComponent(s.title+' '+mainArtist(s));
+}
+export async function resolve(id,s,signal){
+  let track=known(id,s);
+  if(!track){
+    for(const q of [s.title+' '+mainArtist(s), s.title]){
+      const data=await api('/search?'+new URLSearchParams({q,type:'track',limit:'10'}),'GET',null,signal);
+      track=exactMatch(s,data.tracks?.items||[]);
+      if(track)break;
+    }
+    if(!track)error('Brak pewnego dopasowania. Wyszukaj w Spotify i zapisz link przez „Zmień nagranie”.');
+    save('resolved:'+id,track);
+  }
+  return track;
+}
+export const play=(track,signal)=>api('/me/player/play','PUT',track?{uris:['spotify:track:'+track],position_ms:0}:null,signal);
+export const pause=signal=>api('/me/player/pause','PUT',null,signal);
