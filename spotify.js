@@ -1,3 +1,5 @@
+// Public OAuth identifier for all devices. PKCE does not use a client secret.
+const client='a9d58cce38214255b926ed0fe51a8e69';
 const API='https://api.spotify.com/v1';
 const account='https://accounts.spotify.com';
 const error=msg=>{throw new Error(msg)};
@@ -5,14 +7,17 @@ const read=k=>JSON.parse(sessionStorage.getItem('hit:'+k)||'null');
 const save=(k,v)=>sessionStorage.setItem('hit:'+k,JSON.stringify(v));
 const b64=data=>btoa(String.fromCharCode(...new Uint8Array(data))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
-export const redirect=location.origin+location.pathname;
-export const connected=()=>!!read('token')?.access_token;
+export const redirect=location.origin+location.pathname.replace(/\/index\.html$/,'/');
+const session=()=>{
+  const token=read('token');
+  return token?.client===client?token:null;
+};
+export const connected=()=>!!session()?.access_token;
 let generation=0,refreshing;
 export function logout(){
   generation++;save('token',null);save('request',null);
 }
-export async function connect(client,card){
-  if(!/^[a-zA-Z0-9]{32}$/.test(client))error('Nieprawidłowy Client ID.');
+export async function connect(card){
   if(!window.isSecureContext || !(location.protocol==='https:' || location.hostname==='127.0.0.1'))error('Użyj HTTPS lub adresu 127.0.0.1.');
   const verifier=random(),state=random();
   const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
@@ -27,7 +32,7 @@ async function requestToken(fields,prior){
   if(n!==generation)error('Sesja zamknięta.');
   if(!response.ok){
     if(response.status===400||response.status===401)logout();
-    error('Połącz Spotify ponownie. Sprawdź Client ID i Redirect URI.');
+    error('Nie udało się dokończyć logowania. Połącz Spotify ponownie.');
   }
   const result=await response.json();
   if(n!==generation||!result.access_token)error('Nie udało się otworzyć sesji.');
@@ -40,14 +45,14 @@ export async function callback(){
   if(!q.has('code')&&!q.has('error'))return;
   const request=read('request');
   history.replaceState(null,'',redirect);
-  if(!request||request.state!==q.get('state')||Date.now()-request.time>600000)error('Nieaktualna sesja. Zacznij logowanie ponownie.');
+  if(request?.client!==client||request.state!==q.get('state')||Date.now()-request.time>600000)error('Nieaktualna sesja. Zacznij logowanie ponownie.');
   save('request',null);
   if(q.has('error')||!q.get('code'))error('Anulowano logowanie w Spotify.');
   await requestToken({client_id:request.client,grant_type:'authorization_code',code:q.get('code'),redirect_uri:redirect,code_verifier:request.verifier});
   return request.card;
 }
 async function auth(force){
-  const token=read('token');
+  const token=session();
   if(!token)error('Połącz Spotify ponownie.');
   if(!force&&token.expires>Date.now()+45000)return token.access_token;
   if(!token.refresh_token){logout();error('Sesja wygasła. Połącz ponownie.')}

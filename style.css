@@ -94,6 +94,5 @@ summary{padding:12px 0;border-top:1px solid var(--line)}
 #clip{display:flex;align-items:center;gap:12px;margin:14px 0;font-variant-numeric:tabular-nums;font-weight:700}
 #clip progress{flex:1;min-width:0;height:10px;accent-color:var(--red)}
 #seconds{min-width:4ch}
-#copyUri{margin-top:0}
 #spotify .link{margin:4px auto}
 #deviceHint:empty,#authError:empty{display:none}

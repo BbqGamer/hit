@@ -78,12 +78,8 @@
 <div id="loggedOut">
 <p>Jeden telefon wystarczy dla wszystkich. Po połączeniu konta Premium muzykę odtwarza aplikacja Spotify. Skaner zostaje na ekranie.</p>
 <p class="small"><a href="https://developer.spotify.com/policy" target="_blank" rel="noopener">Zasady Spotify (§ III.2)</a> wykluczają gry i quizy. Korzystaj z API tylko w dozwolonym zakresie.</p>
-<form id="authorization">
-<label>Client ID aplikacji Spotify<input id="client" type="text" required pattern="[a-zA-Z0-9]{32}" placeholder="32 znaki" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
-<p class="small">W <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">panelu Spotify</a> ustaw ten adres powrotu (Redirect URI). Nie podawaj Client Secret.</p>
-<code id="uri"></code><button type="button" class="link" id="copyUri">Kopiuj adres</button>
-<p class="small">Potrzebujemy dostępu do listy urządzeń i sterowania muzyką. Logowanie obowiązuje w tej sesji.</p>
-<button class="primary">Połącz ze Spotify</button></form>
+<p class="small">Spotify poprosi o dostęp do listy urządzeń i sterowania muzyką. Logowanie obowiązuje w tej sesji.</p>
+<button id="retryLogin" class="primary">Połącz ze Spotify</button>
 <button id="manualMode" class="link">Skanuj bez logowania (tylko linki)</button></div>
 <div id="loggedIn" hidden>
 <label for="devices">Gdzie ma grać muzyka?</label>
@@ -97,7 +93,7 @@
 <form id="mapping"><input type="text" id="trackUrl" placeholder="https://open.spotify.com/track/…" aria-label="Link do utworu"><p class="small">Zostaw puste pole, żeby przywrócić domyślne dopasowanie.</p><p id="badLink" role="alert"></p><button class="primary">Zapisz</button></form></dialog>
 <dialog id="rules"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>
 <h2>Jak grać?</h2>
-<ol><li>Połóżcie karty kodami do góry. Wystarczy jeden telefon, najlepiej z głośnikiem.</li><li>Połącz Spotify, dotknij „Zaczynamy” i zezwól na użycie aparatu. Pokaż kod jednej karty lub wybierz „Losuj kartę”.</li><li>Po usłyszeniu fragmentu każdy typuje osobę i rok. Odwróćcie kartę. Punkt za osobę i punkt za najbliższy rok. Remisujący też dostają punkt.</li><li>Po ośmiu kartach podliczcie punkty. Wygrywa osoba z najwyższym wynikiem!</li></ol>
+<ol><li>Połóżcie karty kodami do góry. Wystarczy jeden telefon, najlepiej z głośnikiem.</li><li>Połącz Spotify, wybierz urządzenie, dotknij „Zaczynamy” i zezwól na użycie aparatu. Pokaż kod jednej karty lub wybierz „Losuj kartę”.</li><li>Po usłyszeniu fragmentu każdy typuje osobę i rok. Odwróćcie kartę. Punkt za osobę i punkt za najbliższy rok. Remisujący też dostają punkt.</li><li>Po ośmiu kartach podliczcie punkty. Wygrywa osoba z najwyższym wynikiem!</li></ol>
 <p>W trybie losowania znajdźcie w talii wyświetlony numer. Na karcie z dwoma imionami liczy się każde z nich.</p>
 <p>Nowa karta zmienia piosenkę. Ten sam kod nie przerywa muzyki. Spotify wymaga internetu. Na ekranie blokady i wyświetlaczu głośnika może pojawić się tytuł.</p><button class="primary dismiss">Jasne!</button></dialog>
 <dialog id="entry"><button class="round dismiss" aria-label="Zamknij"><svg><use href="#close"/></svg></button>

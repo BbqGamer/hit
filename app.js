@@ -24,8 +24,8 @@ function home(){
   const online=spotify.connected();
   if(!online)device=null;
   $('loggedOut').hidden=online;$('loggedIn').hidden=!online;
-  $('connect').hidden=!online;
-  $('connect').querySelector('span').textContent=device?.name||'Ustawienia Spotify';
+  $('connect').hidden=false;
+  $('connect').querySelector('span').textContent=device?.name||(online?'Ustawienia Spotify':'Inne opcje');
   $('startIcon').setAttribute('href',online&&device?'#scan':'#music');
   $('start').querySelector('span').textContent=!online?'Połącz ze Spotify':!device?'Wybierz urządzenie':initial?'Zagraj kartę '+initial:'Zaczynamy';
   say('mode',online&&device?'Wszyscy zgadują':'Spotify Connect');
@@ -35,18 +35,20 @@ function home(){
 }
 $('info').onclick=()=>$('rules').showModal();
 document.querySelectorAll('.dismiss').forEach(el=>el.onclick=()=>el.closest('dialog').close());
-say('uri',spotify.redirect);
-$('copyUri').onclick=async()=>{
-  try{await navigator.clipboard.writeText(spotify.redirect);say('copyUri','Skopiowano')}
-  catch{say('copyUri','Przytrzymaj adres, by go skopiować')}
-};
-$('client').value=localStorage.getItem('client')||'';
-$('authorization').onsubmit=async e=>{
-  e.preventDefault();
-  const id=$('client').value.trim();
-  localStorage.setItem('client',id);
-  try{await spotify.connect(id,inGame?current:initial)}catch(err){say('authError',err.message)}
-};
+async function login(){
+  if($('retryLogin').disabled)return;
+  $('start').disabled=$('retryLogin').disabled=true;
+  say('authError','');
+  try{
+    await spotify.connect(inGame?current:initial);
+  }catch(err){
+    if(!$('spotify').open)settings();
+    say('authError',err.message);
+  }finally{
+    $('start').disabled=$('retryLogin').disabled=false;
+  }
+}
+$('retryLogin').onclick=login;
 $('logout').onclick=()=>{
   if(inGame)exitGame();
   deviceRequest?.abort();spotify.logout();device=null;
@@ -279,7 +281,8 @@ function begin(manual=false){
   if(initial){choose(initial);initial=null;history.replaceState(null,'',spotify.redirect)}
 }
 $('start').onclick=()=>{
-  if(!spotify.connected()||!device)return settings();
+  if(!spotify.connected())return login();
+  if(!device)return settings();
   begin();
 };
 $('manualMode').onclick=()=>{
