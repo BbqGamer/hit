@@ -361,7 +361,16 @@ async function init(){
   }catch(err){settings();say('authError',err.message)}
   home();$('start').disabled=false;
   if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'){
-    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    const alreadyControlled=!!navigator.serviceWorker.controller;
+    if(alreadyControlled){
+      let refreshing=false;
+      navigator.serviceWorker.addEventListener('controllerchange',()=>{
+        if(refreshing)return;
+        refreshing=true;
+        location.reload();
+      });
+    }
+    navigator.serviceWorker.register('./sw.js').then(registration=>registration.update()).catch(()=>{});
   }
 }
 init();
