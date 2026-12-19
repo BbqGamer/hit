@@ -427,18 +427,18 @@ export default {
   "keys": []
  },
  "006": {
-  "title": "Dancing Queen",
-  "artist": "ABBA",
-  "keys": []
- },
- "007": {
   "title": "You Haven't Done Nothin'",
   "artist": "Stevie Wonder",
   "keys": []
  },
- "008": {
+ "007": {
   "title": "Bohemian Rhapsody",
   "artist": "Queen",
+  "keys": []
+ },
+ "008": {
+  "title": "Dancing Queen",
+  "artist": "ABBA",
   "keys": []
  },
  "009": {
